@@ -1,0 +1,44 @@
+/* Give the map its own viewport. A point on the canvas should never be
+   hidden beneath either intelligence rail or the action controls. */
+@media (min-width: 851px) {
+  .workspace {
+    display: grid;
+    grid-template-columns: clamp(196px, 21vw, 274px) minmax(0, 1fr) clamp(216px, 22vw, 300px);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'player map intel' 'player notice intel' 'player dock intel';
+    gap: 6px 10px;
+    padding: 12px;
+    background: #0d1b20;
+  }
+  .map-area, .left-rail, .right-rail, .notice, .action-dock { position: relative; inset: auto; min-width: 0; }
+  .map-area { grid-area: map; border: 1px solid #415b53; }
+  .left-rail, .right-rail { width: auto; min-height: 0; overflow-y: auto; pointer-events: auto; scrollbar-width: thin; }
+  .left-rail { grid-area: player; }
+  .right-rail { grid-area: intel; }
+  .notice { grid-area: notice; text-align: left; padding: 2px 6px; font-size: 11px; }
+  .action-dock { grid-area: dock; box-shadow: none; }
+  .map-caption { top: 16px; left: 14px; }
+  .map-key { top: auto; bottom: 12px; left: 14px; right: auto; }
+}
+.call-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; margin-bottom: 8px; border-left: 3px solid #baa7e1;
+  background: linear-gradient(105deg, #353346, #222e32);
+}
+.call-card .eyebrow { color: #d2c5eb; }
+.call-card strong { display: block; font: normal 21px Georgia, serif; color: #f2eaf9; }
+.call-card small { display: block; font-size: 11px; line-height: 1.4; color: #cec8d9; }
+.call-card button, .training button {
+  background: #dac9f0; color: #372a48; border: 0; padding: 9px 12px; font-size: 11px; font-weight: 700;
+}
+.training { border-top: 1px solid #3c5048; margin-top: 12px; padding-top: 9px; }
+.training small { font-size: 10px; color: #b9d3bf; display: block; margin-bottom: 6px; }
+.training button { width: 100%; margin-bottom: 3px; text-align: left; background: #c0d8be; color: #193a30; }
+.touch-move { align-items: center; flex-wrap: wrap; }
+.touch-move small { color: #b3c5b6; font-size: 10px; margin-right: 7px; }
+.touch-move button { min-width: 38px; height: 32px; }
+.shell:has([data-level="2"].active, [data-level="3"].active) .map-key { display: none; }
+@media (max-width: 510px) {
+  .call-card { align-items: stretch; }
+  .touch-move button { min-width: 44px; height: 44px; }
+}
