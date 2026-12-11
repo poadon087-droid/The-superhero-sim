@@ -8,6 +8,7 @@ The repository contained only the design brief: no engine, assets, or executable
 
 - `data.js`: declarative country/city definitions and character archetypes. The rest of the world is an unlabeled geographic sketch, not simulated countries.
 - `simulation.js`: serializable world, fixed daily step, seeded randomness, country policy, stocks, local threats, player actions and event records. No DOM, renderer or real clock. One simulated day is an abstract unit, not a macroeconomic forecast. Units and constants are gameplay abstractions.
+- `dispatch.js`: pure four-day schedule and route definitions shared by scene, UI and simulation. `simulation.js` owns all stock debits, rewards, expiry and training effects. Cities store only a call status and a daily patrol flag; a call deadline follows from the saved day. Missed active calls add pressure before policy selection; unaccepted offers expire without penalty. Stipends are external rewards, not government treasury transfers.
 - `persistence.js`: versioned JSON saves and validation at the boundary. The simulation state includes RNG state, clock, player position, countries, cities and a bounded event history.
 - `scene.js`: canvas scene, orthographic 3D projection and zoom transitions. The global map is a schematic equirectangular sketch with no country borders, not an authoritative geographic dataset. City blocks are procedural, not actual street maps. City markers can be selected; movement and proximity to local sites drive the action UI.
 - `main.js`: input, fixed-step clock, UI and save/load orchestration. Simulation continues independently of player actions while unpaused. The renderer interpolates camera motion; it never drives rules.
@@ -21,7 +22,7 @@ Each country has treasury, food, energy, public approval and policy, plus produc
 - Country data is intentionally synthetic and sparse; the map has no political borders and should not be interpreted as a territorial claim.
 - A single main-thread daily step is adequate for five aggregates. Large-scale expansion needs profiling, batching/workers and hierarchical activation; do not simulate individual citizens globally.
 - Geographic projection, simplified polygons and procedurally generated blocks cannot represent terrain, roads or real city layouts. The camera levels are scale transitions in one scene, not four fully realized simulations.
-- Browser storage is local to an origin and may be unavailable or cleared; save validation and error reporting are required. Save migration beyond version 1 is not yet supported.
+- Browser storage is local to an origin and may be unavailable or cleared; save validation and error reporting are required. Version 2 migrates version 1 worlds at the storage boundary while retaining the v1 slot key; unknown versions are rejected.
 - No server authority, multiplayer, anti-cheat, or real-world data pipeline is provided.
 
 ## Milestones

@@ -21,4 +21,10 @@ export const ARCHETYPES = {
   flash: { label: 'Velocity', description: 'Super speed · cheaper travel', power: 15, maxHealth: 90, travelCost: 10 }
 };
 
+// One permanent field specialization unlocks at level 2.
+export const SPECIALTIES = {
+  endurance: { label: 'Endurance', effect: 'Patrols cost 15 stamina instead of 25.' },
+  logistics: { label: 'Logistics', effect: 'Relief costs 20 credits instead of 30.' }
+};
+
 export const CITY_BY_ID = Object.fromEntries(CITY_DEFS.map(city => [city.id, city]));

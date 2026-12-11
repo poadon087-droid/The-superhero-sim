@@ -1,4 +1,5 @@
 import { CITY_BY_ID, CITY_DEFS } from './data.js';
+import { fieldCall } from './dispatch.js';
 import { SITES } from './simulation.js';
 
 // Deliberately schematic coastlines. Coordinates are longitude/latitude, not borders.
@@ -18,6 +19,15 @@ const LAND = [
 ];
 const LEVELS = ['GLOBAL', 'COUNTRY', 'CITY', 'CHARACTER'];
 const colors = { patrol: '#ff806c', relief: '#83d9c7', rest: '#edc77b' };
+
+// Stylized districts, not replicas. Roof, front, side, park and height scale.
+const DISTRICTS = {
+  nyc:    ['#96b9bf', '#426773', '#355563', '#437965', 1.45],
+  london: ['#c4b398', '#926957', '#70544a', '#588267', .85],
+  sao:    ['#e1bb97', '#ad7964', '#856356', '#568356', 1.10],
+  tokyo:  ['#bfc8d4', '#77879e', '#546880', '#628176', 1.25],
+  nairobi:['#dfc490', '#a78059', '#816644', '#82915a', .80]
+};
 
 export class Scene {
   constructor(canvas, onSelect, onLevel) {
@@ -46,7 +56,7 @@ export class Scene {
   setSelected(id) { if (Object.hasOwn(CITY_BY_ID, id)) this.selected = id; }
   project(x, y, z = 0) {
     const { camera, width, height, scale } = this;
-    return [width / 2 + (x - camera.x) * scale, height / 2 - ((y - camera.y) * Math.cos(camera.tilt) + z * Math.sin(camera.tilt)) * scale];
+    return [width / 2 + (x - camera.x + (y - camera.y) * camera.tilt * .48) * scale, height / 2 - ((y - camera.y) * Math.cos(camera.tilt) + z * Math.sin(camera.tilt)) * scale];
   }
   polygon(points, fill, stroke, lineWidth = 1) {
     const ctx = this.ctx;
@@ -68,15 +78,17 @@ export class Scene {
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
   }
-  cube(x, y, w, d, h, palette) {
+  cube(x, y, w, d, h, palette, base = 0) {
     const x1 = x - w / 2, x2 = x + w / 2, y1 = y - d / 2, y2 = y + d / 2;
-    this.polygon([[x1,y1,0],[x2,y1,0],[x2,y1,h],[x1,y1,h]], palette[1]);
-    this.polygon([[x2,y1,0],[x2,y2,0],[x2,y2,h],[x2,y1,h]], palette[2]);
+    this.polygon([[x1,y1,base],[x2,y1,base],[x2,y1,h],[x1,y1,h]], palette[1]);
+    this.polygon([[x2,y1,base],[x2,y2,base],[x2,y2,h],[x2,y1,h]], palette[2]);
     this.polygon([[x1,y1,h],[x2,y1,h],[x2,y2,h],[x1,y2,h]], palette[0], 'rgba(205,232,219,.16)', .5);
   }
   drawCity(world) {
     const city = CITY_BY_ID[world.player.city];
     const cx = city.lon, cy = city.lat;
+    const palette = DISTRICTS[city.id], district = CITY_DEFS.indexOf(city);
+    const call = fieldCall(world);
     this.polygon([[cx-.36,cy-.36],[cx+.36,cy-.36],[cx+.36,cy+.36],[cx-.36,cy+.36]], '#304c49', '#6c8980');
     // Streets and blocks are intentionally abstract, not a map of the real city.
     for (let i = -3; i <= 3; i++) {
@@ -90,29 +102,63 @@ export class Scene {
       const x = (ix + .5) * .1, y = (iy + .5) * .1;
       // Keep interaction locations and the central approach visually clear.
       if (Object.values(SITES).some(s => Math.hypot(x-s.x, y-s.y) < .08) || Math.abs(x) < .06) continue;
-      const hash = Math.abs((ix * 37 + iy * 19 + ix * iy * 11) % 7);
-      objects.push({ x: cx+x, y: cy+y, w: .055 + hash * .002, d: .055, h: .025 + hash * .009, kind: 'building', hash });
+      const hash = Math.abs((ix * 37 + iy * 19 + ix * iy * 11 + district * 13) % 9);
+      const bx = cx+x, by = cy+y;
+      if (hash < 2) {
+        this.polygon([[bx-.04,by-.04],[bx+.04,by-.04],[bx+.04,by+.04],[bx-.04,by+.04]], palette[3]);
+        for (const offset of [-.02,0,.02]) objects.push({ kind: 'tree', x: bx+offset, y: by+offset*.7 });
+      } else {
+        const h = (.025 + hash * .009) * palette[4];
+        this.polygon([[bx-.03,by-.028],[bx+.03,by-.028],[bx+.03+h*.3,by+h*.44],[bx-.03+h*.3,by+h*.44]], '#263c3c');
+        objects.push({ x: bx, y: by, w: .049 + hash * .002, d: .055, h, kind: 'building', hash });
+      }
+    }
+    if (call.status === 'active') {
+      const tx = cx + call.stop.x, ty = cy + call.stop.y;
+      this.line([[cx+world.player.x,cy+world.player.y],[tx,ty]], '#d1baff', 1.5);
     }
     for (const [key, site] of Object.entries(SITES)) objects.push({ x: cx+site.x, y: cy+site.y, kind: 'site', key });
+    // Markers are a navigation overlay, not geometry: roofs must not hide them.
+    objects.sort((a,b) => Number(a.kind === 'site') - Number(b.kind === 'site') || b.y - a.y);
     objects.push({ x: cx+world.player.x, y: cy+world.player.y, kind: 'player' });
-    objects.sort((a,b) => b.y - a.y);
     for (const o of objects) {
       if (o.kind === 'building') {
-        const palettes = [['#77938b','#506b66','#5f7b73'],['#8ba396','#5a7770','#6c887e'],['#758983','#4a635e','#5c746d']];
-        this.cube(o.x,o.y,o.w,o.d,o.h,palettes[o.hash % palettes.length]);
+        this.cube(o.x,o.y,o.w,o.d,o.h,palette);
+        const front = o.y-o.d/2;
+        if (this.camera.height < 1.6) {
+          for (let z = .014; z < o.h; z += .017) {
+            this.line([[o.x-o.w*.34,front,z],[o.x+o.w*.34,front,z]], '#dacdaf', Math.max(1,this.scale*.0025));
+          }
+          this.cube(o.x+.006,o.y,.018,.014,o.h+.008,palette,o.h);
+        }
+      } else if (o.kind === 'tree') {
+        const [x,y] = this.project(o.x,o.y,.02), r = this.scale*.011;
+        this.circle(x,y,r,'#274e43'); this.circle(x-r*.24,y-r*.35,r*.78,'#72a67b');
       } else if (o.kind === 'site') {
         const [x,y] = this.project(o.x,o.y,.005);
         this.circle(x,y,Math.max(7,Math.min(20,this.scale*.021)), 'rgba(12,29,30,.75)', colors[o.key]);
         this.circle(x,y,Math.max(3,Math.min(7,this.scale*.008)), colors[o.key]);
-        if (this.camera.height < 1.3) {
+        if (this.camera.height < 2) {
           this.ctx.fillStyle = colors[o.key]; this.ctx.font = '600 11px system-ui'; this.ctx.textAlign = 'center';
           this.ctx.fillText(SITES[o.key].label.toUpperCase(), x, y - Math.max(12, this.scale*.028));
         }
       } else {
         const [x,y] = this.project(o.x,o.y,.014);
-        this.circle(x,y,Math.max(5,Math.min(12,this.scale*.012)), '#f8e4ae', '#18312e');
-        this.circle(x,y,Math.max(2,Math.min(5,this.scale*.005)), '#173a35');
+        const r = Math.max(3,Math.min(9,this.scale*.008));
+        const suit = { flash: '#f5a567', titan: '#aaa0ff', human: '#68d6bd' }[world.player.archetype];
+        this.circle(x,y+r*.7,r*1.4,'#283f3c');
+        this.circle(x,y,r,suit,'#e6eee3');
+        this.circle(x,y-r*1.25,r*.63,'#ffe3b4','#283f3c');
       }
+    }
+    if (call.status === 'active') {
+      const [x,y] = this.project(cx+call.stop.x,cy+call.stop.y);
+      this.circle(x,y,12,null,'#e0ceff');
+      this.ctx.font = 'bold 12px system-ui'; this.ctx.textAlign = 'center';
+      const labelX = Math.max(54, Math.min(this.width-54,x));
+      const labelY = Math.max(24, Math.min(this.height-8,y-18));
+      this.ctx.fillStyle = '#382d4b'; this.ctx.fillRect(labelX-50,labelY-14,100,19);
+      this.ctx.fillStyle = '#efe6ff'; this.ctx.fillText(call.stop.label.toUpperCase(),labelX,labelY);
     }
   }
   render(world, dt) {
@@ -126,7 +172,7 @@ export class Scene {
     const selected = CITY_BY_ID[this.selected], current = CITY_BY_ID[world.player.city];
     const target = this.level === 0 ? { x: 0, y: 6, height: Math.max(200, 380 / (width / height)), tilt: 0 } :
       this.level === 1 ? { x: selected.lon, y: selected.lat, height: 48, tilt: 0 } :
-      this.level === 2 ? { x: current.lon, y: current.lat, height: 1.02, tilt: .48 } :
+      this.level === 2 ? { x: current.lon, y: current.lat, height: Math.min(1.88, Math.max(.95, .98 * height / width)), tilt: .48 } :
       { x: current.lon + world.player.x, y: current.lat + world.player.y, height: .30, tilt: .65 };
     const blend = 1 - Math.exp(-Math.min(dt, .1) * 4);
     // Log interpolation keeps zoom motion legible across orders of magnitude.

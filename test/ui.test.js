@@ -36,7 +36,7 @@ test('creation, movement, intervention, travel and save/load are wired together'
   const frames = count => { for (let i = 0; i < count; i++) { time += 1000 / 60; nextFrame(time); } };
   const key = (type, k) => handlers[type]({ key: k, preventDefault() {} });
   key('keydown', 'w'); frames(125); key('keyup', 'w');
-  key('keydown', 'd'); frames(60); key('keyup', 'd');
+  key('keydown', 'd'); handlers.pointerup({pointerId: 1}); frames(60); key('keyup', 'd');
   assert.match(elements['action-dock'].innerHTML, /data-interact="patrol"\s*>/);
   click({ interact: 'patrol' });
   assert.match(elements.news.innerHTML, /Resolved an incident/);
@@ -49,6 +49,29 @@ test('creation, movement, intervention, travel and save/load are wired together'
   click({ action: 'load' });
   assert.match(elements['player-info'].innerHTML, /London/);
   assert.match(elements.notice.textContent, /restored/);
+  // Play the whole London dispatch without setting coordinates or quest state.
+  click({ level: '2' }); click({ speed: '0' });
+  const walk = (k, count) => { key('keydown', k); frames(count); key('keyup', k); };
+  walk('a', 60); walk('s', 125);
+  key('keydown', 'e');
+  assert.match(elements.notice.textContent, /Supplies ready/);
+  assert.match(elements['action-dock'].innerHTML, /Drop off at the Substation/);
+  walk('d', 120); walk('s', 42);
+  click({ action: 'dispatch' });
+  assert.match(elements['action-dock'].innerHTML, /✓ Delivered/);
+  assert.match(elements.news.innerHTML, /Grid restart complete/);
+  walk('a', 180); walk('w', 168); key('keydown', 'e');
+  assert.match(elements['player-info'].innerHTML, /LVL 2/);
+  click({ train: 'logistics' });
+  assert.match(elements['action-dock'].innerHTML, /Relief station · 20 CR/);
+  click({speed: '1'});
+  // Slow rendering must not make the five-second world clock run at 0.4×.
+  const snapshot = () => { click({action: 'save'}); return JSON.parse([...storage.values()][0]).world; };
+  const before = snapshot();
+  for (let i=0; i<20; i++) { time += 250; nextFrame(time); }
+  const after = snapshot();
+  assert.equal(after.day, before.day + 1);
+  assert.ok(Math.abs(after.clockProgress - before.clockProgress) < 1e-8);
   storage.set([...storage.keys()][0], '{bad');
   click({ action: 'load' });
   assert.match(elements.notice.textContent, /Load failed/);

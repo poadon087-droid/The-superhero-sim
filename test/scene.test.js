@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene } from '../src/scene.js';
-import { createWorld, movePlayer } from '../src/simulation.js';
+import { CITY_DEFS } from '../src/data.js';
+import { fieldCall } from '../src/dispatch.js';
+import { createWorld, movePlayer, runFieldCall } from '../src/simulation.js';
 
 test('scene renders each zoom and selects a geographic marker', () => {
   const handlers = {};
@@ -42,5 +44,26 @@ test('scene renders each zoom and selects a geographic marker', () => {
   movePlayer(world, 0.1, 0.1);
   scene.render(world, 1 / 60);
   assert.ok(draws > 300);
+  delete globalThis.window;
+});
+
+test('compact character view keeps each district’s active destination caption on screen', () => {
+  globalThis.window = { devicePixelRatio: 2 };
+  const labels = new Map(), palettes = new Set();
+  const ctx = { setTransform(){}, fillRect(){}, beginPath(){}, closePath(){}, stroke(){}, moveTo(){}, lineTo(){}, arc(){},
+    fill(){ palettes.add(this.fillStyle); }, fillText(text,x,y){ labels.set(text,[x,y]); } };
+  const scene = new Scene({ getContext: () => ctx, addEventListener(){}, getBoundingClientRect: () => ({width:320,height:360}) });
+  const pictures = new Set();
+  for (const {id} of CITY_DEFS) {
+    const world = createWorld({city: id}); runFieldCall(world);
+    const before = structuredClone(world);
+    scene.setLevel(3); labels.clear(); palettes.clear();
+    for (let i = 0; i < 60; i++) scene.render(world, .1);
+    const [x,y] = labels.get(fieldCall(world).stop.label.toUpperCase());
+    assert.ok(x >= 50 && x <= 270 && y >= 14 && y <= 352);
+    pictures.add([...palettes].sort().join(','));
+    assert.deepEqual(world, before);
+  }
+  assert.equal(pictures.size, CITY_DEFS.length);
   delete globalThis.window;
 });
